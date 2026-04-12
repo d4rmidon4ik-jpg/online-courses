@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+db.sqlite3
+
+# Go
+/go-services/bin/
+*.exe
+*.test
+*.out
+
+# Env / secrets
+.env
+*.local
+
+# Media (загружаемые видео и сгенерированный HLS не версионируются)
+/media/originals/*
+/media/hls/*
+!/media/originals/.gitkeep
+!/media/hls/.gitkeep
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Методичка (исходный PDF — не часть кода)
+/METODIChESKIE_UKAZANIYa_K_KURSOVOJ_RABOTE__2026.pdf
+/_metodichka.txt
