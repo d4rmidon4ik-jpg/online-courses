@@ -1,0 +1,78 @@
+from django.db.models import QuerySet
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from .models import Course, Enrollment, Lesson, Module
+from .permissions import IsInstructorOrReadOnly, IsOwnerInstructorOrReadOnly
+from .serializers import (
+    CourseSerializer,
+    EnrollmentSerializer,
+    LessonSerializer,
+    ModuleSerializer,
+)
+
+
+class CourseViewSet(viewsets.ModelViewSet):
+    serializer_class = CourseSerializer
+    permission_classes = [IsInstructorOrReadOnly, IsOwnerInstructorOrReadOnly]
+
+    def get_queryset(self) -> QuerySet[Course]:
+        qs = Course.objects.select_related("instructor").prefetch_related(
+            "modules__lessons"
+        )
+        # Студенты видят только опубликованные курсы (и свои, если они преподаватели)
+        user = self.request.user
+        if user.is_instructor:
+            return qs
+        return qs.filter(is_published=True)
+
+    def perform_create(self, serializer: CourseSerializer) -> None:
+        serializer.save(instructor=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def enroll(self, request: Request, pk: str | None = None) -> Response:
+        """Записать текущего пользователя на курс."""
+        course = self.get_object()
+        enrollment, created = Enrollment.objects.get_or_create(
+            user=request.user, course=course
+        )
+        serializer = EnrollmentSerializer(enrollment)
+        code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(serializer.data, status=code)
+
+
+class ModuleViewSet(viewsets.ModelViewSet):
+    serializer_class = ModuleSerializer
+    permission_classes = [IsInstructorOrReadOnly, IsOwnerInstructorOrReadOnly]
+
+    def get_queryset(self) -> QuerySet[Module]:
+        qs = Module.objects.select_related("course").prefetch_related("lessons")
+        course_id = self.request.query_params.get("course")
+        if course_id:
+            qs = qs.filter(course_id=course_id)
+        return qs
+
+
+class LessonViewSet(viewsets.ModelViewSet):
+    serializer_class = LessonSerializer
+    permission_classes = [IsInstructorOrReadOnly, IsOwnerInstructorOrReadOnly]
+
+    def get_queryset(self) -> QuerySet[Lesson]:
+        qs = Lesson.objects.select_related("module__course")
+        module_id = self.request.query_params.get("module")
+        if module_id:
+            qs = qs.filter(module_id=module_id)
+        return qs
+
+
+class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
+    """Список курсов, на которые записан текущий пользователь."""
+
+    serializer_class = EnrollmentSerializer
+
+    def get_queryset(self) -> QuerySet[Enrollment]:
+        return Enrollment.objects.select_related("course").filter(
+            user=self.request.user
+        )
