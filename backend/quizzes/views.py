@@ -1,5 +1,5 @@
 from django.db.models import QuerySet
-from rest_framework import status, viewsets
+from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -20,6 +20,12 @@ class QuizViewSet(viewsets.ModelViewSet):
         if lesson_id:
             qs = qs.filter(lesson_id=lesson_id)
         return qs
+
+    def get_permissions(self):
+        # Прохождение теста доступно любому аутентифицированному студенту.
+        if self.action == "submit":
+            return [permissions.IsAuthenticated()]
+        return super().get_permissions()
 
     @action(detail=True, methods=["post"])
     def submit(self, request: Request, pk: str | None = None) -> Response:

@@ -1,5 +1,5 @@
 from django.db.models import QuerySet
-from rest_framework import status, viewsets
+from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -27,6 +27,12 @@ class CourseViewSet(viewsets.ModelViewSet):
         if user.is_instructor:
             return qs
         return qs.filter(is_published=True)
+
+    def get_permissions(self):
+        # Запись на курс доступна любому аутентифицированному пользователю.
+        if self.action == "enroll":
+            return [permissions.IsAuthenticated()]
+        return super().get_permissions()
 
     def perform_create(self, serializer: CourseSerializer) -> None:
         serializer.save(instructor=self.request.user)
