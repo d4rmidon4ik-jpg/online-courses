@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Платформа онлайн-курсов</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <h1>🎓 Платформа онлайн-курсов</h1>
+        <span id="user-info"></span>
+    </header>
+
+    <main>
+        <!-- Вход -->
+        <section id="login-section" class="card">
+            <h2>Вход</h2>
+            <input id="username" placeholder="Логин" value="student">
+            <input id="password" type="password" placeholder="Пароль" value="student12345">
+            <button id="login-btn">Войти</button>
+            <p class="hint">Демо-аккаунты: student / teacher / admin (пароль = логин+12345)</p>
+            <p id="login-error" class="error"></p>
+        </section>
+
+        <!-- Курсы -->
+        <section id="courses-section" class="hidden">
+            <h2>Курсы</h2>
+            <div id="courses"></div>
+        </section>
+
+        <!-- Плеер -->
+        <section id="player-section" class="card hidden">
+            <h2 id="player-title"></h2>
+            <video id="video" controls width="720"></video>
+            <div class="player-controls">
+                <label>Качество:
+                    <select id="quality"></select>
+                </label>
+                <span id="player-status"></span>
+            </div>
+            <button id="close-player">Закрыть</button>
+        </section>
+    </main>
+
+    <script src="vendor/hls.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
