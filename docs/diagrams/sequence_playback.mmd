@@ -1,0 +1,35 @@
+%% Последовательность: защищённый просмотр видео
+sequenceDiagram
+    actor S as Студент (браузер)
+    participant N as Nginx
+    participant D as Django (DRF)
+    participant G as Streaming (Go)
+
+    S->>N: POST /api/auth/token/ (логин)
+    N->>D: проксирует
+    D-->>S: JWT access-токен
+
+    S->>N: GET /api/lessons/{id}/playback/ (Bearer JWT)
+    N->>D: проксирует
+    D->>D: проверка записи на курс
+    D->>D: make_playback_token(lid,uid,exp) HMAC
+    D-->>S: { playlist_url, token }
+
+    S->>N: GET /stream/hls/{id}/master.m3u8<br/>(Authorization: Bearer token)
+    N->>G: проксирует (без кэша)
+    G->>G: auth.Verify(token) + lid совпал?
+    G-->>S: master.m3u8 (варианты качества)
+
+    loop каждый сегмент
+        S->>N: GET /stream/hls/{id}/720p/seg_001.ts (Bearer token)
+        alt сегмент в кэше
+            N-->>S: из кэша (CDN)
+        else промах
+            N->>G: проксирует
+            G->>G: проверка токена
+            G-->>N: сегмент .ts
+            N-->>S: сегмент + кэширование
+        end
+    end
+
+    Note over S,G: Без действительного токена G отвечает 403

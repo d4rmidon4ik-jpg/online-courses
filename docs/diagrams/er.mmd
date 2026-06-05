@@ -1,0 +1,56 @@
+%% Модель данных (ER)
+erDiagram
+    USER ||--o{ COURSE : "ведёт (instructor)"
+    USER ||--o{ ENROLLMENT : "записан"
+    USER ||--o{ ATTEMPT : "проходит"
+    USER ||--o{ LESSONPROGRESS : "имеет"
+
+    COURSE ||--o{ MODULE : "содержит"
+    COURSE ||--o{ ENROLLMENT : ""
+    MODULE ||--o{ LESSON : "содержит"
+    LESSON ||--o{ QUIZ : "имеет"
+    LESSON ||--o{ LESSONPROGRESS : ""
+
+    QUIZ ||--o{ QUESTION : "содержит"
+    QUESTION ||--o{ CHOICE : "варианты"
+    QUIZ ||--o{ ATTEMPT : "попытки"
+
+    USER {
+        int id PK
+        string username
+        string role "student|instructor"
+    }
+    COURSE {
+        int id PK
+        string title
+        bool is_published
+    }
+    MODULE {
+        int id PK
+        int order
+    }
+    LESSON {
+        int id PK
+        string video_status "none|processing|ready|failed"
+        int duration_seconds
+    }
+    QUIZ {
+        int id PK
+        int pass_score
+    }
+    QUESTION { int id PK }
+    CHOICE {
+        int id PK
+        bool is_correct
+    }
+    ATTEMPT {
+        int id PK
+        int score
+        bool passed
+    }
+    ENROLLMENT { int id PK }
+    LESSONPROGRESS {
+        int id PK
+        int watched_seconds
+        bool completed
+    }

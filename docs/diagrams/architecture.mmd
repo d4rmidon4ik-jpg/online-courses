@@ -1,0 +1,22 @@
+%% Контейнерная диаграмма (C4 level 2): платформа онлайн-курсов
+flowchart TB
+    user([Пользователь<br/>браузер + hls.js])
+
+    subgraph edge[Граница системы]
+        nginx[Nginx<br/>reverse-proxy + кэш сегментов<br/>эмуляция CDN]
+        django[Backend: Django + DRF<br/>курсы, пользователи, тесты,<br/>прогресс, JWT, выпуск токена]
+        streaming[Streaming-сервис: Go<br/>проверка HMAC-токена,<br/>раздача HLS, метрики]
+        transcoder[Transcoder: Go + ffmpeg<br/>адаптивный битрейт,<br/>сегментация HLS]
+        db[(PostgreSQL)]
+        media[(Общий том /media<br/>originals + hls)]
+    end
+
+    user -->|HTTPS| nginx
+    nginx -->|/api, /admin| django
+    nginx -->|/stream/*.ts кэш| streaming
+    nginx -->|/stream/*.m3u8| streaming
+    django -->|ORM| db
+    django -->|POST /transcode| transcoder
+    django -->|пишет originals| media
+    transcoder -->|читает originals,<br/>пишет hls| media
+    streaming -->|читает hls| media
