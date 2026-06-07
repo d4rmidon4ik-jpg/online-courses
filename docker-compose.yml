@@ -59,7 +59,7 @@ services:
       - ./web:/usr/share/nginx/html:ro
       - media:/media:ro
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
 
 volumes:
   pgdata:
