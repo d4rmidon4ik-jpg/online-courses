@@ -34,3 +34,6 @@ Thumbs.db
 # Методичка (исходный PDF — не часть кода)
 /METODIChESKIE_UKAZANIYa_K_KURSOVOJ_RABOTE__2026.pdf
 /_metodichka.txt
+
+# Сборочная папка пояснительной записки (node_modules и т.п.)
+/_pzbuild/
