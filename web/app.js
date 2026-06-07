@@ -110,12 +110,18 @@ function renderCourse(course) {
     `;
     el.appendChild(head);
 
-    // Студенту — запись на курс; владельцу — нет.
+    // Студенту — запись на курс; владельцу — удаление курса.
     if (!owner) {
         const enroll = document.createElement("button");
         enroll.textContent = "Записаться";
         enroll.addEventListener("click", () => enrollCourse(course.id));
         el.appendChild(enroll);
+    } else {
+        const del = document.createElement("button");
+        del.className = "danger";
+        del.textContent = "Удалить курс";
+        del.addEventListener("click", () => deleteCourse(course.id));
+        el.appendChild(del);
     }
 
     for (const module of course.modules) {
@@ -285,6 +291,16 @@ async function createCourse() {
         loadCourses();
     } catch (e) {
         errEl.textContent = e.message;
+    }
+}
+
+async function deleteCourse(courseId) {
+    if (!confirm("Удалить курс со всеми модулями и уроками?")) return;
+    try {
+        await apiFetch(`/courses/${courseId}/`, { method: "DELETE" });
+        loadCourses();
+    } catch (e) {
+        alert("Ошибка: " + e.message);
     }
 }
 
