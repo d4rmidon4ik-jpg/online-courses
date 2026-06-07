@@ -1,4 +1,4 @@
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
@@ -22,11 +22,9 @@ class CourseViewSet(viewsets.ModelViewSet):
         qs = Course.objects.select_related("instructor").prefetch_related(
             "modules__lessons"
         )
-        # Студенты видят только опубликованные курсы (и свои, если они преподаватели)
+        # Видны опубликованные курсы + собственные (для преподавателя-владельца).
         user = self.request.user
-        if user.is_instructor:
-            return qs
-        return qs.filter(is_published=True)
+        return qs.filter(Q(is_published=True) | Q(instructor=user))
 
     def get_permissions(self):
         # Запись на курс доступна любому аутентифицированному пользователю.
@@ -54,7 +52,12 @@ class ModuleViewSet(viewsets.ModelViewSet):
     permission_classes = [IsInstructorOrReadOnly, IsOwnerInstructorOrReadOnly]
 
     def get_queryset(self) -> QuerySet[Module]:
-        qs = Module.objects.select_related("course").prefetch_related("lessons")
+        user = self.request.user
+        qs = Module.objects.select_related("course").prefetch_related(
+            "lessons"
+        ).filter(
+            Q(course__is_published=True) | Q(course__instructor=user)
+        )
         course_id = self.request.query_params.get("course")
         if course_id:
             qs = qs.filter(course_id=course_id)
@@ -66,7 +69,11 @@ class LessonViewSet(viewsets.ModelViewSet):
     permission_classes = [IsInstructorOrReadOnly, IsOwnerInstructorOrReadOnly]
 
     def get_queryset(self) -> QuerySet[Lesson]:
-        qs = Lesson.objects.select_related("module__course")
+        user = self.request.user
+        qs = Lesson.objects.select_related("module__course").filter(
+            Q(module__course__is_published=True)
+            | Q(module__course__instructor=user)
+        )
         module_id = self.request.query_params.get("module")
         if module_id:
             qs = qs.filter(module_id=module_id)
