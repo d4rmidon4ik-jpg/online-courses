@@ -22,21 +22,23 @@ class Command(BaseCommand):
             admin.save()
             self.stdout.write("Создан суперпользователь admin / admin12345")
 
-        instructor, _ = User.objects.get_or_create(
+        instructor, created_t = User.objects.get_or_create(
             username="teacher",
             defaults={"email": "teacher@example.com",
                       "role": User.Role.INSTRUCTOR},
         )
-        instructor.set_password("teacher12345")
-        instructor.save()
+        if created_t:
+            instructor.set_password("teacher12345")
+            instructor.save()
 
-        student, _ = User.objects.get_or_create(
+        student, created_s = User.objects.get_or_create(
             username="student",
             defaults={"email": "student@example.com",
                       "role": User.Role.STUDENT},
         )
-        student.set_password("student12345")
-        student.save()
+        if created_s:
+            student.set_password("student12345")
+            student.save()
 
         course, _ = Course.objects.get_or_create(
             title="Введение в Go и видео-стриминг",
