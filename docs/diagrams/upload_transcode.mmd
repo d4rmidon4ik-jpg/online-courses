@@ -1,0 +1,22 @@
+%% Последовательность: загрузка видео и асинхронный транскодинг
+sequenceDiagram
+    actor T as Преподаватель
+    participant N as Nginx
+    participant D as Django (backend)
+    participant V as Том /media
+    participant X as Transcoder (Go+ffmpeg)
+
+    T->>N: POST /api/lessons/{id}/video/ (файл, Bearer JWT)
+    N->>D: проксирует
+    D->>D: проверка владения курсом + формата файла
+    D->>V: сохранить originals/lesson_{id}.mp4
+    D->>D: статус урока = processing
+    D->>X: POST /transcode {lesson_id, путь, callback_url}
+    X-->>D: 202 Accepted (принято в работу)
+    D-->>T: 202 Accepted (обрабатывается)
+    Note over X: фоновая обработка ffmpeg
+    X->>V: читает оригинал
+    X->>X: 360p / 720p / 1080p -> сегменты .ts
+    X->>V: пишет hls/{id}/ + master.m3u8
+    X->>D: POST callback {status: ready, duration} (X-Callback-Secret)
+    D->>D: статус урока = ready

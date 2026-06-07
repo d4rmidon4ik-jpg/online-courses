@@ -1,0 +1,22 @@
+%% Диаграмма развёртывания (Docker Compose)
+flowchart LR
+    subgraph host[Хост / Docker Compose]
+        direction TB
+        ng["nginx:80 -> :8080<br/>порт хоста"]
+        be["backend<br/>Django+gunicorn :8000"]
+        st["streaming<br/>Go :8081"]
+        tr["transcoder<br/>Go+ffmpeg :8082"]
+        db[("postgres :5432")]
+        subgraph vols[Тома]
+            md[("media")]
+            pg[("pgdata")]
+        end
+    end
+    ng --> be
+    ng --> st
+    be --> db
+    be --> tr
+    be --- md
+    st --- md
+    tr --- md
+    db --- pg
