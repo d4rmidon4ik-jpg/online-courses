@@ -10,8 +10,17 @@ def _env_bool(name: str, default: str = "0") -> bool:
     return os.environ.get(name, default).lower() in ("1", "true", "yes", "on")
 
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "insecure-dev-key-change-me")
+_INSECURE_KEY = "insecure-dev-key-change-me"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", _INSECURE_KEY)
 DEBUG = _env_bool("DJANGO_DEBUG", "0")
+
+# В проде (DEBUG=0) запрещаем дефолтный секрет.
+if not DEBUG and SECRET_KEY == _INSECURE_KEY:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY не задан. Установите секрет перед запуском в проде."
+    )
 ALLOWED_HOSTS = os.environ.get(
     "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1"
 ).split(",")
@@ -139,3 +148,5 @@ STREAMING_PUBLIC_URL = os.environ.get(
     "STREAMING_PUBLIC_URL", "http://localhost:8080/stream"
 )
 TRANSCODER_URL = os.environ.get("TRANSCODER_URL", "http://localhost:8082")
+# Базовый URL, по которому транскодер дёргает callback Django (внутри сети Docker).
+BACKEND_CALLBACK_URL = os.environ.get("BACKEND_CALLBACK_URL", "http://backend:8000")

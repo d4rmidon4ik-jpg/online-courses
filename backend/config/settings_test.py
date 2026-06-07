@@ -1,8 +1,12 @@
 """Настройки для запуска тестов: SQLite в памяти, временный MEDIA_ROOT."""
+import os
 import tempfile
 from pathlib import Path
 
-from .settings import *  # noqa: F401,F403
+# Задаём секрет до импорта базовых настроек, чтобы пройти проверку прод-секрета.
+os.environ.setdefault("DJANGO_SECRET_KEY", "test-secret-key")
+
+from .settings import *  # noqa: E402,F401,F403
 
 DATABASES = {
     "default": {
