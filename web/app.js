@@ -213,6 +213,11 @@ function renderLesson(lesson, owner) {
 
     if (owner) {
         actions.appendChild(renderUploadControl(lesson));
+        const del = document.createElement("button");
+        del.className = "danger";
+        del.textContent = "Удалить урок";
+        del.addEventListener("click", () => deleteLesson(lesson.id));
+        actions.appendChild(del);
     } else if (!ready) {
         const status = document.createElement("span");
         status.className = "status";
@@ -291,6 +296,16 @@ async function createCourse() {
         loadCourses();
     } catch (e) {
         errEl.textContent = e.message;
+    }
+}
+
+async function deleteLesson(lessonId) {
+    if (!confirm("Удалить урок?")) return;
+    try {
+        await apiFetch(`/lessons/${lessonId}/`, { method: "DELETE" });
+        loadCourses();
+    } catch (e) {
+        alert("Ошибка: " + e.message);
     }
 }
 
