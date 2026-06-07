@@ -1,6 +1,10 @@
 from django.urls import path
 
-from .views import LessonVideoUploadView, PlaybackView
+from .views import (
+    LessonVideoUploadView,
+    PlaybackView,
+    TranscodeCallbackView,
+)
 
 urlpatterns = [
     path(
@@ -12,5 +16,10 @@ urlpatterns = [
         "lessons/<int:lesson_id>/playback/",
         PlaybackView.as_view(),
         name="lesson-playback",
+    ),
+    path(
+        "internal/transcode-callback/",
+        TranscodeCallbackView.as_view(),
+        name="transcode-callback",
     ),
 ]

@@ -1,10 +1,16 @@
 // Команда transcoder — HTTP-сервис транскодинга видео в адаптивный HLS.
+//
+// Обработка асинхронная: POST /transcode сразу отвечает 202 и запускает
+// ffmpeg в фоне, а по завершении дёргает callback_url на стороне Django,
+// чтобы тот обновил статус урока. Так воркеры Django не блокируются.
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"videoplatform/internal/config"
 	"videoplatform/internal/metrics"
@@ -12,8 +18,15 @@ import (
 )
 
 type transcodeRequest struct {
-	LessonID   int    `json:"lesson_id"`
-	SourcePath string `json:"source_path"`
+	LessonID    int    `json:"lesson_id"`
+	SourcePath  string `json:"source_path"`
+	CallbackURL string `json:"callback_url"`
+}
+
+type callbackPayload struct {
+	LessonID        int    `json:"lesson_id"`
+	Status          string `json:"status"` // ready | failed
+	DurationSeconds int    `json:"duration_seconds"`
 }
 
 func main() {
@@ -36,22 +49,58 @@ func main() {
 			return
 		}
 
-		log.Printf("transcode: урок %d, источник %s", req.LessonID, req.SourcePath)
-		res, err := transcode.Transcode(cfg.HLSDir, req.LessonID, req.SourcePath)
-		if err != nil {
-			metrics.IncTranscodeFail()
-			log.Printf("transcode: ошибка: %v", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		metrics.IncTranscodeOK()
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(res)
+		// Принимаем задачу и сразу отвечаем — обработка в фоне.
+		go process(cfg, req)
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"status":"processing"}`))
 	})
 
 	addr := ":" + cfg.TransPort
 	log.Printf("transcoder: слушаю %s, вывод HLS в %s", addr, cfg.HLSDir)
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatalf("transcoder: %v", err)
+	}
+}
+
+// process выполняет транскодинг и сообщает результат через callback.
+func process(cfg config.Config, req transcodeRequest) {
+	log.Printf("transcode: урок %d, источник %s", req.LessonID, req.SourcePath)
+	res, err := transcode.Transcode(cfg.HLSDir, req.LessonID, req.SourcePath)
+	payload := callbackPayload{LessonID: req.LessonID}
+	if err != nil {
+		metrics.IncTranscodeFail()
+		log.Printf("transcode: ошибка урок %d: %v", req.LessonID, err)
+		payload.Status = "failed"
+	} else {
+		metrics.IncTranscodeOK()
+		payload.Status = "ready"
+		payload.DurationSeconds = res.DurationSeconds
+		log.Printf("transcode: урок %d готов (%d c)", req.LessonID, res.DurationSeconds)
+	}
+	if req.CallbackURL != "" {
+		sendCallback(req.CallbackURL, cfg.SigningKey, payload)
+	}
+}
+
+// sendCallback уведомляет Django о результате. Аутентификация — общий секрет.
+func sendCallback(url, secret string, payload callbackPayload) {
+	body, _ := json.Marshal(payload)
+	httpReq, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		log.Printf("transcode: не удалось собрать callback: %v", err)
+		return
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("X-Callback-Secret", secret)
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		log.Printf("transcode: callback не доставлен (урок %d): %v", payload.LessonID, err)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		log.Printf("transcode: callback вернул %d (урок %d)", resp.StatusCode, payload.LessonID)
 	}
 }

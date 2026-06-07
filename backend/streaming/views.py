@@ -1,22 +1,36 @@
-"""Загрузка видео урока и выдача защищённой ссылки на просмотр."""
+"""Загрузка видео урока, callback транскодера и защищённая ссылка на просмотр."""
 from __future__ import annotations
+
+import hmac
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from courses.models import Enrollment, Lesson
 
-from .services import TranscodeError, request_transcode
+from .services import TranscodeError, enqueue_transcode
 from .tokens import make_playback_token
+
+# Допустимые форматы исходного видео.
+ALLOWED_VIDEO_TYPES = {
+    "video/mp4",
+    "video/quicktime",
+    "video/x-matroska",
+    "video/webm",
+    "video/x-msvideo",
+}
+ALLOWED_VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
+MAX_UPLOAD_BYTES = 1024 * 1024 * 1024  # 1 ГБ
 
 
 class LessonVideoUploadView(APIView):
-    """Загрузка исходного видео урока и запуск транскодинга.
+    """Загрузка исходного видео урока и постановка в очередь на транскодинг.
 
     Доступно только преподавателю — владельцу курса.
     """
@@ -24,7 +38,9 @@ class LessonVideoUploadView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request: Request, lesson_id: int) -> Response:
-        lesson = get_object_or_404(Lesson, pk=lesson_id)
+        lesson = get_object_or_404(
+            Lesson.objects.select_related("module__course"), pk=lesson_id
+        )
         if lesson.course.instructor_id != request.user.id:
             return Response(
                 {"detail": "Только преподаватель курса может загружать видео."},
@@ -38,6 +54,12 @@ class LessonVideoUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        error = _validate_upload(upload)
+        if error:
+            return Response(
+                {"detail": error}, status=status.HTTP_400_BAD_REQUEST
+            )
+
         settings.ORIGINALS_DIR.mkdir(parents=True, exist_ok=True)
         source_path = settings.ORIGINALS_DIR / f"lesson_{lesson.id}.mp4"
         with open(source_path, "wb") as fh:
@@ -48,26 +70,49 @@ class LessonVideoUploadView(APIView):
         lesson.save(update_fields=["video_status"])
 
         try:
-            result = request_transcode(lesson.id, str(source_path))
+            enqueue_transcode(lesson.id, str(source_path))
         except TranscodeError as exc:
             lesson.video_status = Lesson.VideoStatus.FAILED
             lesson.save(update_fields=["video_status"])
             return Response(
-                {"detail": f"Ошибка транскодинга: {exc}"},
+                {"detail": f"Не удалось запустить транскодинг: {exc}"},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
-        lesson.video_status = Lesson.VideoStatus.READY
-        lesson.duration_seconds = int(result.get("duration_seconds", 0))
-        lesson.save(update_fields=["video_status", "duration_seconds"])
         return Response(
-            {
-                "lesson": lesson.id,
-                "video_status": lesson.video_status,
-                "duration_seconds": lesson.duration_seconds,
-            },
-            status=status.HTTP_201_CREATED,
+            {"lesson": lesson.id, "video_status": lesson.video_status},
+            status=status.HTTP_202_ACCEPTED,
         )
+
+
+class TranscodeCallbackView(APIView):
+    """Внутренний callback от транскодера об итоге обработки.
+
+    Аутентификация — общий секрет в заголовке X-Callback-Secret, поэтому
+    эндпоинт открыт для внешних классов прав, но защищён сравнением секрета.
+    """
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        secret = request.headers.get("X-Callback-Secret", "")
+        if not hmac.compare_digest(secret, settings.STREAM_SIGNING_KEY):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        lesson_id = request.data.get("lesson_id")
+        result = request.data.get("status")
+        lesson = get_object_or_404(Lesson, pk=lesson_id)
+
+        if result == "ready":
+            lesson.video_status = Lesson.VideoStatus.READY
+            lesson.duration_seconds = int(request.data.get("duration_seconds", 0))
+            lesson.save(update_fields=["video_status", "duration_seconds"])
+        else:
+            lesson.video_status = Lesson.VideoStatus.FAILED
+            lesson.save(update_fields=["video_status"])
+
+        return Response({"ok": True})
 
 
 class PlaybackView(APIView):
@@ -115,3 +160,16 @@ class PlaybackView(APIView):
                 "ttl_seconds": settings.STREAM_TOKEN_TTL,
             }
         )
+
+
+def _validate_upload(upload) -> str | None:
+    """Вернуть текст ошибки, если файл не похож на допустимое видео, иначе None."""
+    if upload.size > MAX_UPLOAD_BYTES:
+        return "Файл слишком большой (максимум 1 ГБ)."
+    name = (upload.name or "").lower()
+    content_type = getattr(upload, "content_type", "") or ""
+    if content_type in ALLOWED_VIDEO_TYPES:
+        return None
+    if name.endswith(ALLOWED_VIDEO_EXTENSIONS):
+        return None
+    return "Недопустимый формат: ожидается видео (mp4, mov, mkv, webm, avi)."
