@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -35,13 +36,7 @@ var (
 func Verify(token, signingKey string) (Claims, error) {
 	var claims Claims
 
-	dot := -1
-	for i := 0; i < len(token); i++ {
-		if token[i] == '.' {
-			dot = i
-			break
-		}
-	}
+	dot := strings.IndexByte(token, '.')
 	if dot < 0 || dot == len(token)-1 {
 		return claims, ErrMalformed
 	}

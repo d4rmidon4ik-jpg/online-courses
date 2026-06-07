@@ -71,7 +71,9 @@ func transcodeRendition(outRoot, src string, r Rendition) error {
 	}
 	args := []string{
 		"-y", "-i", src,
-		"-vf", fmt.Sprintf("scale=-2:%d", r.Height),
+		// min(ih,H) не даёт апскейлить исходник меньше целевой высоты;
+		// запятая внутри min() экранируется, чтобы не разорвать фильтр.
+		"-vf", fmt.Sprintf("scale=-2:min(ih\\,%d)", r.Height),
 		"-c:v", "libx264", "-profile:v", "main", "-preset", "veryfast",
 		"-b:v", r.VBitrate, "-maxrate", r.MaxRate, "-bufsize", r.BufSize,
 		"-c:a", "aac", "-b:a", "128k", "-ac", "2",
