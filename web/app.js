@@ -67,6 +67,10 @@ async function login() {
             `${currentUser.username} (${currentUser.role})`;
         document.getElementById("login-section").classList.add("hidden");
         document.getElementById("courses-section").classList.remove("hidden");
+        if (currentUser.role === "instructor") {
+            document.getElementById("create-course-section")
+                .classList.remove("hidden");
+        }
         loadCourses();
     } catch (e) {
         errEl.textContent = e.message;
@@ -115,14 +119,57 @@ function renderCourse(course) {
     }
 
     for (const module of course.modules) {
-        const m = document.createElement("div");
-        m.innerHTML = `<strong>${escapeHtml(module.title)}</strong>`;
-        for (const lesson of module.lessons) {
-            m.appendChild(renderLesson(lesson, owner));
-        }
-        el.appendChild(m);
+        el.appendChild(renderModule(module, owner));
+    }
+    if (owner) {
+        el.appendChild(renderAddModuleForm(course.id));
     }
     return el;
+}
+
+function renderModule(module, owner) {
+    const m = document.createElement("div");
+    m.className = "module";
+    const h = document.createElement("strong");
+    h.textContent = module.title;
+    m.appendChild(h);
+    for (const lesson of module.lessons) {
+        m.appendChild(renderLesson(lesson, owner));
+    }
+    if (owner) {
+        m.appendChild(renderAddLessonForm(module.id));
+    }
+    return m;
+}
+
+// Инлайн-форма добавления модуля в курс.
+function renderAddModuleForm(courseId) {
+    const wrap = document.createElement("div");
+    wrap.className = "add-form";
+    const input = document.createElement("input");
+    input.placeholder = "Название нового модуля";
+    const btn = document.createElement("button");
+    btn.className = "secondary";
+    btn.textContent = "+ Модуль";
+    btn.addEventListener("click", () => addModule(courseId, input));
+    wrap.append(input, btn);
+    return wrap;
+}
+
+// Инлайн-форма добавления урока в модуль.
+function renderAddLessonForm(moduleId) {
+    const wrap = document.createElement("div");
+    wrap.className = "add-form lesson-add";
+    const title = document.createElement("input");
+    title.placeholder = "Название нового урока";
+    const content = document.createElement("input");
+    content.placeholder = "Текст урока (необязательно)";
+    const btn = document.createElement("button");
+    btn.className = "secondary";
+    btn.textContent = "+ Урок";
+    btn.addEventListener("click", () => addLesson(moduleId, title, content));
+    wrap.append(title, content, btn);
+    return wrap;
 }
 
 function renderLesson(lesson, owner) {
@@ -197,6 +244,65 @@ async function enrollCourse(courseId) {
     try {
         await apiFetch(`/courses/${courseId}/enroll/`, { method: "POST" });
         alert("Вы записаны на курс");
+    } catch (e) {
+        alert("Ошибка: " + e.message);
+    }
+}
+
+// ---------- Управление контентом (преподаватель) ----------
+
+async function createCourse() {
+    const title = document.getElementById("nc-title").value.trim();
+    const desc = document.getElementById("nc-desc").value.trim();
+    const pub = document.getElementById("nc-pub").checked;
+    const errEl = document.getElementById("create-course-error");
+    errEl.textContent = "";
+    if (!title) {
+        errEl.textContent = "Введите название курса";
+        return;
+    }
+    try {
+        await apiFetch("/courses/", {
+            method: "POST",
+            body: JSON.stringify({
+                title, description: desc, is_published: pub,
+            }),
+        });
+        document.getElementById("nc-title").value = "";
+        document.getElementById("nc-desc").value = "";
+        loadCourses();
+    } catch (e) {
+        errEl.textContent = e.message;
+    }
+}
+
+async function addModule(courseId, input) {
+    const title = input.value.trim();
+    if (!title) return;
+    try {
+        await apiFetch("/modules/", {
+            method: "POST",
+            body: JSON.stringify({ course: courseId, title }),
+        });
+        loadCourses();
+    } catch (e) {
+        alert("Ошибка: " + e.message);
+    }
+}
+
+async function addLesson(moduleId, titleInput, contentInput) {
+    const title = titleInput.value.trim();
+    if (!title) return;
+    try {
+        await apiFetch("/lessons/", {
+            method: "POST",
+            body: JSON.stringify({
+                module: moduleId,
+                title,
+                content: contentInput.value.trim(),
+            }),
+        });
+        loadCourses();
     } catch (e) {
         alert("Ошибка: " + e.message);
     }
@@ -324,3 +430,4 @@ function sleep(ms) {
 document.getElementById("login-btn").addEventListener("click", login);
 document.getElementById("close-player").addEventListener("click", closePlayer);
 document.getElementById("refresh-btn").addEventListener("click", loadCourses);
+document.getElementById("create-course-btn").addEventListener("click", createCourse);

@@ -116,6 +116,26 @@ button.secondary {
     vertical-align: middle;
 }
 
+.module { margin-top: 8px; }
+
+.add-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 0 4px;
+}
+.add-form input { width: auto; flex: 1 1 180px; font-size: 13px; }
+.add-form.lesson-add { padding-left: 12px; }
+
+label.checkbox {
+    display: block;
+    color: var(--muted);
+    font-size: 14px;
+    margin: 6px 0;
+}
+label.checkbox input { width: auto; margin-right: 6px; }
+
 .hint { color: var(--muted); font-size: 13px; }
 .error { color: var(--error); }
 .hidden { display: none; }

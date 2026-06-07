@@ -24,6 +24,18 @@
             <p id="login-error" class="error"></p>
         </section>
 
+        <!-- Создание курса (только преподаватель) -->
+        <section id="create-course-section" class="card hidden">
+            <h2>Создать курс</h2>
+            <input id="nc-title" placeholder="Название курса">
+            <input id="nc-desc" placeholder="Краткое описание">
+            <label class="checkbox">
+                <input type="checkbox" id="nc-pub" checked> Опубликовать сразу
+            </label>
+            <button id="create-course-btn">Создать курс</button>
+            <p id="create-course-error" class="error"></p>
+        </section>
+
         <!-- Курсы -->
         <section id="courses-section" class="hidden">
             <div class="section-head">
