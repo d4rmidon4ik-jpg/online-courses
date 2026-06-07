@@ -130,9 +130,21 @@ function renderCourse(course) {
 function renderModule(module, owner) {
     const m = document.createElement("div");
     m.className = "module";
+
+    const head = document.createElement("div");
+    head.className = "module-head";
     const h = document.createElement("strong");
     h.textContent = module.title;
-    m.appendChild(h);
+    head.appendChild(h);
+    if (owner) {
+        const del = document.createElement("button");
+        del.className = "danger";
+        del.textContent = "Удалить модуль";
+        del.addEventListener("click", () => deleteModule(module.id));
+        head.appendChild(del);
+    }
+    m.appendChild(head);
+
     for (const lesson of module.lessons) {
         m.appendChild(renderLesson(lesson, owner));
     }
@@ -273,6 +285,16 @@ async function createCourse() {
         loadCourses();
     } catch (e) {
         errEl.textContent = e.message;
+    }
+}
+
+async function deleteModule(moduleId) {
+    if (!confirm("Удалить модуль вместе со всеми уроками?")) return;
+    try {
+        await apiFetch(`/modules/${moduleId}/`, { method: "DELETE" });
+        loadCourses();
+    } catch (e) {
+        alert("Ошибка: " + e.message);
     }
 }
 

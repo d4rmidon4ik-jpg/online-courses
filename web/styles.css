@@ -117,6 +117,21 @@ button.secondary {
 }
 
 .module { margin-top: 8px; }
+.module-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+button.danger {
+    background: transparent;
+    color: var(--error);
+    border: 1px solid var(--error);
+    font-size: 13px;
+    padding: 4px 10px;
+}
+button.danger:hover { background: var(--error); color: #1a0000; }
 
 .add-form {
     display: flex;
