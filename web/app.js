@@ -3,22 +3,45 @@
 // Базовый URL API: тот же origin, что и страница (через Nginx).
 const API = "/api";
 let accessToken = null;
+let refreshToken = null;
 let currentHls = null;
 
 // ---------- Вспомогательные функции HTTP ----------
 
-async function apiFetch(path, options = {}) {
+async function apiFetch(path, options = {}, _retried = false) {
     const headers = options.headers || {};
     if (accessToken) headers["Authorization"] = "Bearer " + accessToken;
     if (options.body && !(options.body instanceof FormData)) {
         headers["Content-Type"] = "application/json";
     }
     const resp = await fetch(API + path, { ...options, headers });
+
+    // Истёкший access-токен — пробуем обновить через refresh и повторить раз.
+    if (resp.status === 401 && !_retried && refreshToken) {
+        if (await refreshAccess()) {
+            return apiFetch(path, options, true);
+        }
+    }
     if (!resp.ok) {
         const text = await resp.text();
         throw new Error(`${resp.status}: ${text}`);
     }
     return resp.status === 204 ? null : resp.json();
+}
+
+async function refreshAccess() {
+    try {
+        const resp = await fetch(API + "/auth/token/refresh/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh: refreshToken }),
+        });
+        if (!resp.ok) return false;
+        accessToken = (await resp.json()).access;
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 // ---------- Аутентификация ----------
@@ -37,6 +60,7 @@ async function login() {
         if (!resp.ok) throw new Error("Неверный логин или пароль");
         const data = await resp.json();
         accessToken = data.access;
+        refreshToken = data.refresh;
         const me = await apiFetch("/auth/me/");
         document.getElementById("user-info").textContent =
             `${me.username} (${me.role})`;
