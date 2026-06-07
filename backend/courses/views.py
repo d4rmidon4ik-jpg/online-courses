@@ -1,6 +1,7 @@
 from django.db.models import Q, QuerySet
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -63,6 +64,20 @@ class ModuleViewSet(viewsets.ModelViewSet):
             qs = qs.filter(course_id=course_id)
         return qs
 
+    def perform_create(self, serializer: ModuleSerializer) -> None:
+        self._ensure_course_owner(serializer.validated_data["course"])
+        serializer.save()
+
+    def perform_update(self, serializer: ModuleSerializer) -> None:
+        course = serializer.validated_data.get("course")
+        if course is not None:
+            self._ensure_course_owner(course)
+        serializer.save()
+
+    def _ensure_course_owner(self, course) -> None:
+        if course.instructor_id != self.request.user.id:
+            raise PermissionDenied("Можно изменять только собственные курсы.")
+
 
 class LessonViewSet(viewsets.ModelViewSet):
     serializer_class = LessonSerializer
@@ -78,6 +93,20 @@ class LessonViewSet(viewsets.ModelViewSet):
         if module_id:
             qs = qs.filter(module_id=module_id)
         return qs
+
+    def perform_create(self, serializer: LessonSerializer) -> None:
+        self._ensure_module_owner(serializer.validated_data["module"])
+        serializer.save()
+
+    def perform_update(self, serializer: LessonSerializer) -> None:
+        module = serializer.validated_data.get("module")
+        if module is not None:
+            self._ensure_module_owner(module)
+        serializer.save()
+
+    def _ensure_module_owner(self, module) -> None:
+        if module.course.instructor_id != self.request.user.id:
+            raise PermissionDenied("Можно изменять только собственные курсы.")
 
 
 class EnrollmentViewSet(viewsets.ReadOnlyModelViewSet):
