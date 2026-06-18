@@ -7,9 +7,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"videoplatform/internal/config"
@@ -82,7 +86,17 @@ func process(cfg config.Config, req transcodeRequest) {
 	}
 }
 
-// sendCallback уведомляет Django о результате. Аутентификация — общий секрет.
+// signCallback подписывает тело с временной меткой: HMAC-SHA256(key, ts+"."+body).
+// Подпись привязана к телу и к моменту времени — защита от подмены и replay.
+func signCallback(secret, timestamp string, body []byte) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(timestamp))
+	mac.Write([]byte("."))
+	mac.Write(body)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// sendCallback уведомляет Django о результате. Аутентификация — подпись тела.
 func sendCallback(url, secret string, payload callbackPayload) {
 	body, _ := json.Marshal(payload)
 	httpReq, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
@@ -90,8 +104,10 @@ func sendCallback(url, secret string, payload callbackPayload) {
 		log.Printf("transcode: не удалось собрать callback: %v", err)
 		return
 	}
+	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("X-Callback-Secret", secret)
+	httpReq.Header.Set("X-Callback-Timestamp", timestamp)
+	httpReq.Header.Set("X-Callback-Signature", signCallback(secret, timestamp, body))
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(httpReq)

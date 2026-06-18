@@ -1,7 +1,7 @@
 """Загрузка видео урока, callback транскодера и защищённая ссылка на просмотр."""
 from __future__ import annotations
 
-import hmac
+import json
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from courses.models import Enrollment, Lesson
 
+from .callbacks import verify_callback
 from .services import TranscodeError, enqueue_transcode
 from .tokens import make_playback_token
 
@@ -88,25 +89,38 @@ class LessonVideoUploadView(APIView):
 class TranscodeCallbackView(APIView):
     """Внутренний callback от транскодера об итоге обработки.
 
-    Аутентификация — общий секрет в заголовке X-Callback-Secret, поэтому
-    эндпоинт открыт для внешних классов прав, но защищён сравнением секрета.
+    Аутентификация — подпись тела с временной меткой (HMAC-SHA256) в
+    заголовках X-Callback-Timestamp / X-Callback-Signature. Подпись привязана
+    к телу и узкому окну времени, поэтому перехваченный запрос нельзя
+    переиграть позже (защита от replay). Эндпоинт открыт для классов прав, но
+    защищён проверкой подписи.
     """
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
+    throttle_classes: list = []  # внутренний вызов, не ограничиваем
 
     def post(self, request: Request) -> Response:
-        secret = request.headers.get("X-Callback-Secret", "")
-        if not hmac.compare_digest(secret, settings.STREAM_SIGNING_KEY):
+        raw = request.body
+        timestamp = request.headers.get("X-Callback-Timestamp", "")
+        signature = request.headers.get("X-Callback-Signature", "")
+        if not verify_callback(
+            raw, timestamp, signature, settings.STREAM_SIGNING_KEY
+        ):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        lesson_id = request.data.get("lesson_id")
-        result = request.data.get("status")
+        try:
+            data = json.loads(raw or b"{}")
+        except json.JSONDecodeError:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        lesson_id = data.get("lesson_id")
+        result = data.get("status")
         lesson = get_object_or_404(Lesson, pk=lesson_id)
 
         if result == "ready":
             lesson.video_status = Lesson.VideoStatus.READY
-            lesson.duration_seconds = int(request.data.get("duration_seconds", 0))
+            lesson.duration_seconds = int(data.get("duration_seconds", 0))
             lesson.save(update_fields=["video_status", "duration_seconds"])
         else:
             lesson.video_status = Lesson.VideoStatus.FAILED
